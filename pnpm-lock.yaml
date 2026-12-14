@@ -12,10 +12,10 @@ importers:
         specifier: ~4.1.0
         version: 4.1.0
       '@deepseek-ai/dsh-credentials':
-        specifier: '>=0.2.2-rc.1 <0.3.0-0'
+        specifier: '>=0.2.2-rc.1 <0.4.0-0'
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-web':
-        specifier: '>=0.2.2-rc.1 <0.3.0-0'
+        specifier: '>=0.2.2-rc.1 <0.4.0-0'
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-llm@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))
       '@deepseek-ai/schemastery':
         specifier: ~3.19.0

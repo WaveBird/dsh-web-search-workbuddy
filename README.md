@@ -22,7 +22,7 @@ DSH 会话 ── ctx.web.search() ──▶ dsh-web-search-workbuddy
 - **零配置自动复用密钥与地址**：默认自动读取当前会话所用模型路由（`llm-pi-ai`）的 `baseURL` 和 `apiKeyEnv`，多路由切换时搜索自动跟随，无需重复配置。
 - **支持 agenttool 完整过滤参数（v0.4.0+）**：支持 `type`、`max_results`、`allowed_domains`、`blocked_domains`、`freshness`（`d1` / `m1` / `y1`）。
 - **可选「模型自主控制过滤」模式（v0.4.1+）**：开启 `modelControlled: true` 后，模型可在每次调用 `web_search` 时自行决定限定域名、排除域名、时效与返回条数，无需魔改任何 DSH 官方文件。
-- **宽范围 DSH 兼容（v0.4.2+）**：`peerDependencies` 声明为 `>=0.2.2-rc.1 <0.3.0-0`，升级 DSH `0.2.x` 小版本 / rc 版本不会再被安装器拒绝或启动器禁用。
+- **宽范围 DSH 兼容（v0.4.5+）**：`peerDependencies` 声明为 `>=0.2.2-rc.1 <0.4.0-0`，覆盖 DSH `0.2.x` 与 `0.3.x`（含 `0.3.0-rc.*`），升级 DSH 小版本 / rc 版本不会再被安装器拒绝或启动器禁用。
 
 ---
 
@@ -30,7 +30,7 @@ DSH 会话 ── ctx.web.search() ──▶ dsh-web-search-workbuddy
 
 ### 1. 一键安装与配置脚本（最推荐，跨平台支持 macOS / Linux / Windows）
 
-脚本位于 [`scripts/`](./scripts/) 目录，执行前会自动检测全部前置条件（Node.js ≥ 20、`dsh` 命令与版本范围 `>=0.2.2-rc.1 <0.3.0-0`、在线安装源连通性、profile 目录权限以及 `workbuddy-manager` 搜索路由可达性），遇到问题会明确打印原因与解决办法。
+脚本位于 [`scripts/`](./scripts/) 目录，执行前会自动检测全部前置条件（Node.js ≥ 20、`dsh` 命令与版本范围 `>=0.2.2-rc.1 <0.4.0-0`、在线安装源连通性、profile 目录权限以及 `workbuddy-manager` 搜索路由可达性），遇到问题会明确打印原因与解决办法。
 
 检测到仅有 1 个 DSH profile 时会自动选用，完成插件安装、关闭 DSH 默认搜索、切换 `searchProvider: workbuddy-gateway` 与配置校验；若检测到正在运行的 DSH 进程，会询问是否重启（直接按回车确认）。
 
@@ -283,7 +283,7 @@ DSH 官方的 `@deepseek-ai/dsh-tool-web` 只向模型暴露 `queries` 参数。
 |---|---|---|
 | **workbuddy-manager** | 需包含 `feat/web-search-passthrough` 路由（[PR #2](https://github.com/WaveBird/workbuddy-manager/pull/2)、[PR #3](https://github.com/WaveBird/workbuddy-manager/pull/3)，上游 [PR #430](https://github.com/ithtelab/workbuddy-manager/pull/430)）。基线已测：`v2.11.14` + 路由与完整参数校验提交（将在 `v2.11.14` 之后版本正式发布；在此之前请部署对应分支或 cherry-pick） | `<= v2.11.14` 上游版本没有 `POST /v1/tools/search` 路由，调用会返回 `405` |
 | **workbuddy2api-go 网关** | 基于上游快照 `upstream-id 801cebba`（v2.11.14 / 0056 补丁）并打上 [`0057-web-search-tool.patch`](https://github.com/WaveBird/workbuddy-manager/blob/feat/web-search-passthrough/dev/upstream-patches/0057-web-search-tool.patch) | 负责 `/v1/tools/search` 处理、多账号池轮询以及 `15001` 额度耗尽冷却 |
-| **DeepSeek Harness (DSH)** | `>=0.2.2-rc.1 <0.3.0-0`（已实测 `0.2.2-rc.1` 至 `0.2.2-rc.5`） | 依赖 `ctx.web.registerSearchProvider` / `WebSearchProvider` 契约，不跨 `0.3.0` |
+| **DeepSeek Harness (DSH)** | `>=0.2.2-rc.1 <0.4.0-0`（已实测 `0.2.2-rc.1` 至 `0.3.0-rc.2`） | 依赖 `ctx.web.registerSearchProvider` / `WebSearchProvider` / `WebError` / `credentialRef` 契约，`0.3.0` 中均保留 |
 | **CN / Global 双区** | 均支持。网关按账号所属区域自动路由（CN → `www.workbuddy.cn`，Global → `www.workbuddy.ai`）；本插件本身与区域无关，自动跟随当前会话路由 | 国际区账号同样参与账号池轮询与 `15001` 冷却 |
 
 ### 服务端连通性自检
@@ -385,7 +385,7 @@ Content-Type: application/json
 - **提示 `configured web provider "workbuddy-gateway" is not registered`**：
   - 检查 `cordis.patch.yml` 中是否已 `- insert:` 了 `dsh-web-search-workbuddy`；
   - 确认已完全重启 DSH；
-  - 若之前装的是 `<= 0.4.1` 旧版导致被 DSH 启动器因版本不兼容禁用，请升级至 `>= 0.4.2`（`dsh plugin --profile <name> add dsh-web-search-workbuddy@latest`）。
+  - 若之前装的是 `<= 0.4.1` 旧版导致被 DSH 启动器因版本不兼容禁用，请升级至 `>= 0.4.5`（`dsh plugin --profile <name> add dsh-web-search-workbuddy@latest`）。
 - **开启 `modelControlled: true` 后启动报错提示 `web_search` 重复注册**：
   - 请检查全局以及所有 agent preset 中的 `@deepseek-ai/dsh-tool-web` 配置，确保全部设置了 `search: false`。
 - **搜索返回 HTTP 405 / 404**：

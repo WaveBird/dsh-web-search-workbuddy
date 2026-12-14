@@ -649,15 +649,15 @@ console.log("\n== D5. 自动重试（默认最多 2 次，可配置 maxRetries�
   console.log("✓ 默认最多重试 2 次，logger.warn 与卡片标题提示重试次数，429 配额不重试");
 }
 
-console.log("\n== E. peerDependencies 范围约束（避免精确钉死单一 DSH rc） ==");
+console.log("\n== E. peerDependencies 范围约束（覆盖 0.2.x 与 0.3.x prerelease） ==");
 {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   for (const dep of ["@deepseek-ai/dsh-web", "@deepseek-ai/dsh-credentials"]) {
     const range = pkg.peerDependencies?.[dep];
     assert.equal(typeof range, "string", `${dep} 必须在 peerDependencies 中声明`);
-    assert.match(range, /^>=0\.2\.2-rc\.\d+\s+<0\.3\.0-0$/, `${dep} 应使用覆盖 0.2.x 且排除 0.3.0 prerelease 的 semver 范围，实际: ${range}`);
+    assert.match(range, /^>=0\.2\.2-rc\.\d+\s+<0\.4\.0-0$/, `${dep} 应使用覆盖 0.2.x 与 0.3.x 的 semver 范围，实际: ${range}`);
   }
-  console.log("✓ @deepseek-ai/dsh-web 与 @deepseek-ai/dsh-credentials 使用 semver 范围而非精确 rc 版本");
+  console.log("✓ @deepseek-ai/dsh-web 与 @deepseek-ai/dsh-credentials 使用覆盖 0.3.0 的 semver 范围");
 }
 
 gw.close();

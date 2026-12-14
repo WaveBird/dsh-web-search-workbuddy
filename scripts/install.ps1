@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   dsh-web-search-workbuddy 一键安装与配置脚本（Windows PowerShell 5.1 / 7+）
 
@@ -146,7 +146,7 @@ if (-not $DshBin) {
     "请先安装 DeepSeek Harness（DSH），并确认 dsh.exe / dsh.cmd 所在目录已加入系统环境变量 PATH 后重开终端重试。"
 }
 
-# 1.3 检测 dsh 版本是否在兼容范围 >=0.2.2-rc.1 <0.3.0-0
+# 1.3 检测 dsh 版本是否在兼容范围 >=0.2.2-rc.1 <0.4.0-0
 $DshVersion = (& $DshBin --version 2>$null | Select-Object -First 1)
 if ($null -eq $DshVersion) { $DshVersion = "" }
 $DshVersion = $DshVersion.Trim()
@@ -161,48 +161,50 @@ const v = (process.argv[2] || '').trim();
 const m = v.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/);
 if (!m) { console.log('INVALID'); process.exit(0); }
 const major = Number(m[1]), minor = Number(m[2]), patch = Number(m[3]), pre = m[4] || '';
-if (major !== 0 || minor !== 2) { console.log(major > 0 || minor >= 3 ? 'TOO_HIGH' : 'TOO_LOW'); process.exit(0); }
-if (patch < 2) { console.log('TOO_LOW'); process.exit(0); }
-if (patch === 2 && pre) {
-  const parts = pre.split('.');
-  const cmpId = (a, b) => {
-    const an = /^\d+$/.test(a), bn = /^\d+$/.test(b);
-    if (an && bn) return Number(a) - Number(b);
-    if (an) return -1;
-    if (bn) return 1;
-    return a < b ? -1 : a > b ? 1 : 0;
-  };
-  const minPre = ['rc', '1'];
-  let cmp = 0;
-  for (let i = 0; i < Math.max(parts.length, minPre.length); i++) {
-    if (i >= parts.length) { cmp = -1; break; }
-    if (i >= minPre.length) { cmp = 1; break; }
-    cmp = cmpId(parts[i], minPre[i]);
-    if (cmp !== 0) break;
-  }
-  if (cmp < 0) { console.log('TOO_LOW'); process.exit(0); }
-}
+ // 判断 >= 0.2.2-rc.1 && < 0.4.0-0
+ const cmpId = (a, b) => {
+   const an = /^\d+$/.test(a), bn = /^\d+$/.test(b);
+   if (an && bn) return Number(a) - Number(b);
+   if (an) return -1;
+   if (bn) return 1;
+   return a < b ? -1 : a > b ? 1 : 0;
+ };
+ const cmpPre = (parts, minPre) => {
+   for (let i = 0; i < Math.max(parts.length, minPre.length); i++) {
+     if (i >= parts.length) return -1;
+     if (i >= minPre.length) return 1;
+     const c = cmpId(parts[i], minPre[i]);
+     if (c !== 0) return c;
+   }
+   return 0;
+ };
+ if (major !== 0 || minor >= 4) { console.log('TOO_HIGH'); process.exit(0); }
+ if (minor < 2) { console.log('TOO_LOW'); process.exit(0); }
+ if (minor === 2) {
+   if (patch < 2) { console.log('TOO_LOW'); process.exit(0); }
+   if (patch === 2 && pre && cmpPre(pre.split('.'), ['rc', '1']) < 0) { console.log('TOO_LOW'); process.exit(0); }
+ }
 console.log('OK');
 '@
 $verCheckRes = Invoke-NodeScript -Code $verCheckCode -ScriptArgs @($DshVersion)
 switch ($verCheckRes.Output) {
   "OK" {
-    Write-Ok "DSH 检查通过: $DshBin (版本: $DshVersion，满足 >=0.2.2-rc.1 <0.3.0-0)"
+    Write-Ok "DSH 检查通过: $DshBin (版本: $DshVersion，满足 >=0.2.2-rc.1 <0.4.0-0)"
   }
   "TOO_LOW" {
     Fail-WithGuide `
       "当前 DSH 版本为 $DshVersion，低于本插件最低要求 0.2.2-rc.1。" `
-      "请先将 DeepSeek Harness 升级到 0.2.2-rc.1 及以上的 0.2.x 版本（推荐 0.2.2-rc.5+）后再运行本脚本。"
+      "请先将 DeepSeek Harness 升级到 0.2.2-rc.1 及以上版本（推荐 0.3.0-rc.2+）后再运行本脚本。"
   }
   "TOO_HIGH" {
     Fail-WithGuide `
-      "当前 DSH 版本为 $DshVersion，超出了本插件声明的兼容上限 <0.3.0-0。" `
-      "0.3.x 可能存在 web seam 破坏性变更，请查看 https://github.com/WaveBird/dsh-web-search-workbuddy 是否有适配新版本 DSH 的插件更新。"
+      "当前 DSH 版本为 $DshVersion，超出了本插件声明的兼容上限 <0.4.0-0。" `
+      "请查看 https://github.com/WaveBird/dsh-web-search-workbuddy 是否有适配新版本 DSH 的插件更新。"
   }
   default {
     Warn-WithGuide `
       "DSH 版本字符串 '$DshVersion' 非标准 semver，无法自动校验兼容性。" `
-      "脚本将继续执行；如后续被 DSH 启动器禁用，请确认 DSH 版本在 0.2.2-rc.1 ~ 0.2.x 范围内。"
+      "脚本将继续执行；如后续被 DSH 启动器禁用，请确认 DSH 版本在 0.2.2-rc.1 ~ 0.3.x 范围内。"
   }
 }
 
@@ -465,7 +467,7 @@ if ($dumpOutput -match 'disabling profile plugin.*web-search-workbuddy|dsh-web-s
   Write-Host ($dumpOutput -split "`n" | Where-Object { $_ -match 'disabling profile plugin|incompatible' } | Out-String)
   Fail-WithGuide `
     "DSH 兼容性校验拒绝了 dsh-web-search-workbuddy（启动器会将其禁用）。" `
-    "请确认已安装 >= 0.4.2 版本的插件，且 DSH 版本在 >=0.2.2-rc.1 <0.3.0-0 范围内。"
+    "请确认已安装 >= 0.4.5 版本的插件，且 DSH 版本在 >=0.2.2-rc.1 <0.4.0-0 范围内。"
 }
 
 Write-Ok "配置校验通过：已关闭默认 DSH 搜索并切换至 workbuddy-gateway。"
