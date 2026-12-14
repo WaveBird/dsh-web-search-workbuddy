@@ -155,8 +155,8 @@ console.log("== A. 零配置自动派生（路由 profile → apiKeyEnv + baseUR
   apply(ctx, cfgOf());  // baseURL/apiKeyEnv 均未配置
   const p = registered[0];
   assert.equal(p.id, PROVIDER_ID);
-  assert.equal(p.available(), true, "available (no-op: presence checked at ready/search)");
-  assert.equal(await p.ready(ROUTE), true, "ready via route profile");
+  assert.equal(p.available(), true, "available 恒为 true");
+  assert.equal(await p.ready(ROUTE), true, "ready 恒为 true（凭证由平台注入，不在装配期探测）");
   const out = await p.search({ query: "go generics", maxResults: 5 });
   // baseURL 从 route profile 的 /v1/ 后缀剥离 → 打到 /v1/tools/search 同源
   assert.equal(lastReq.path, "/v1/tools/search");
@@ -173,12 +173,15 @@ console.log("== A. 零配置自动派生（路由 profile → apiKeyEnv + baseUR
 }
 
 {
-  // ready() 用 llmProvider 参数（tool-web 传入的模型路由）而非会话
+  // ready() 无条件为 true：不再依赖会话/路由/凭证（凭证由平台执行期注入）
   const { ctx, registered } = makeCtx({ withSessionRoute: false });
+  // 把所有服务掏空：若 ready() 仍去解析路由/凭证，这里必然抛错
+  ctx.get = () => undefined;
   apply(ctx, cfgOf());
   const p = registered[0];
-  assert.equal(await p.ready(ROUTE), true, "ready(llmProvider=route)");
-  console.log("✓ ready(llmProvider) 走显式路由参数");
+  assert.equal(await p.ready(ROUTE), true, "ready(llmProvider) 恒 true，不解析凭证");
+  assert.equal(await p.ready("no-such-route"), true, "未知路由也恒 true");
+  console.log("✓ ready() 无条件 true（无路由/无凭证也不在装配期探测，工具恒定可见）");
 }
 
 console.log("\n== B. 显式配置覆盖（仍支持） ==");
@@ -397,13 +400,17 @@ console.log("\n== D. modelControlled：模型可自主传过滤参数 ==");
       getSectionOrder: () => 2000,
     },
   };
+  const listeners = new Map();
   const { ctx } = makeCtx({ toolHarness });
+  ctx.on = (event, fn) => { listeners.set(event, fn); return () => listeners.delete(event); };
   apply(ctx, cfgOf({ modelControlled: true, maxResults: 5 }));
 
   assert.equal(toolDefs.length, 1, "注册了插件自有 web_search");
   const tool = toolDefs[0].def;
   assert.equal(tool.name, "web_search");
-  assert.equal(typeof toolDefs[0].opts.when, "function", "带 searchReady 激活条件");
+  assert.equal(tool.host, "independent", "与官方 web_search 一致，声明独立 host");
+  assert.equal(toolDefs[0].opts, undefined, "未传 DSH 0.3 不支持的 when 选项");
+  assert.equal(listeners.get("agent/created"), undefined, "不依赖 agent/created 时机注册工具");
   for (const key of ["allowedDomains", "blockedDomains", "freshness", "maxResults"]) {
     assert.ok(tool.parameters.properties[key], `参数 schema 暴露 ${key}`);
   }
@@ -460,21 +467,14 @@ console.log("\n== D. modelControlled：模型可自主传过滤参数 ==");
   console.log("✓ modelControlled 默认 false，不注册重复工具");
 }
 
-console.log("\n== D2. modelControlled：agent.ctx 局部遮蔽（兼容 preset 内置 tool-web） ==");
+console.log("\n== D2. modelControlled：根级一次性注册，不依赖 agent/created 遮蔽 ==");
 {
   mode = "ok";
-  const globalRegistered = [];
-  const agentRegistered = [];
-  const agentPrompts = [];
+  const rootRegistered = [];
   const listeners = new Map();
   const toolHarness = {
     tools: {
-      // 模拟根级已有官方 tool-web 注册的 web_search
-      get: (name) => (name === "web_search" ? { name: "web_search" } : undefined),
-      register: (def, opts) => {
-        globalRegistered.push({ def, opts });
-        throw new Error('tool "web_search" is already registered');
-      },
+      register: (def, opts) => { rootRegistered.push({ def, opts }); return () => {}; },
     },
     systemPrompt: {
       section: () => () => {},
@@ -486,36 +486,15 @@ console.log("\n== D2. modelControlled：agent.ctx 局部遮蔽（兼容 preset �
     return () => listeners.delete(event);
   };
   assert.doesNotThrow(() => apply(ctx, cfgOf({ modelControlled: true, maxResults: 5 })));
-  assert.equal(globalRegistered.length, 0, "根级已存在 web_search 时跳过全局重复注册");
-  assert.equal(typeof listeners.get("agent/created"), "function", "已监听 agent/created");
-
-  // 触发新会话 agent/created → 应在 agent.ctx 注册 5 参数 web_search 遮蔽 preset
-  const fakeAgent = {
-    id: "session-test-1",
-    ctx: {
-      get(service) {
-        if (service === "tools") {
-          return {
-            register: (def, opts) => { agentRegistered.push({ def, opts }); return () => {}; },
-          };
-        }
-        if (service === "systemPrompt") {
-          return {
-            section: (s) => { agentPrompts.push(s); return () => {}; },
-          };
-        }
-        return undefined;
-      },
-    },
-  };
-  listeners.get("agent/created")({ agent: fakeAgent });
-  assert.equal(agentRegistered.length, 1, "agent.ctx 成功注册 5 参数 web_search");
-  assert.equal(agentRegistered[0].def.name, "web_search");
+  assert.equal(rootRegistered.length, 1, "根级只注册一次 web_search（所有 preset 都继承根工具）");
+  assert.equal(rootRegistered[0].def.name, "web_search");
+  assert.equal(rootRegistered[0].def.host, "independent", "与官方 web 工具一致声明 independent host");
+  assert.equal(rootRegistered[0].opts, undefined, "register() 只传 tool definition");
+  assert.equal(listeners.size, 0, "不再安装 agent/created / agent/disposed 监听器");
   for (const key of ["queries", "allowedDomains", "blockedDomains", "freshness", "maxResults"]) {
-    assert.ok(agentRegistered[0].def.parameters.properties[key], `agent.ctx 工具暴露 ${key}`);
+    assert.ok(rootRegistered[0].def.parameters.properties[key], `根级工具暴露 ${key}`);
   }
-  assert.equal(agentPrompts.length, 1, "agent.ctx 同步注入提示词段");
-  console.log("✓ agent/created 在 agent.ctx 注册 5 参数 web_search，遮蔽 preset/根级 1 参数工具且无重复报错");
+  console.log("✓ 根级一次性注册 5 参数 web_search；无 when / 无 agent/created 时序依赖，所有 agent 继承");
 }
 
 console.log("\n== D3. 非 pi-ai 会话路由回退 + 单侧显式 apiKeyEnv ==");
